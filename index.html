@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Pulse Rift</title>
+  <style>
+    :root {
+      --bg: #070b1a;
+      --panel: rgba(9, 14, 33, 0.86);
+      --glow: #49f4ff;
+      --danger: #ff5f7d;
+      --text: #e9f4ff;
+      --accent: #8cff78;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 20% 20%, #142547 0%, transparent 28%),
+        radial-gradient(circle at 78% 10%, #13213e 0%, transparent 24%),
+        radial-gradient(circle at 50% 80%, #111936 0%, transparent 35%),
+        var(--bg);
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .wrap {
+      width: min(96vw, 1100px);
+      display: grid;
+      gap: 12px;
+      justify-items: center;
+    }
+
+    canvas {
+      width: 100%;
+      height: min(72svh, 720px);
+      max-height: 760px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #0a132e 0%, #090f21 62%, #080c1a 100%);
+      box-shadow: 0 12px 55px rgba(0, 0, 0, 0.55), inset 0 0 65px rgba(73, 244, 255, 0.08);
+      border: 1px solid rgba(95, 199, 255, 0.3);
+      touch-action: none;
+    }
+
+    .hud {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(96vw, 1100px);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      font-weight: 600;
+      font-size: clamp(13px, 1.5vw, 17px);
+    }
+
+    .hud > div {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid rgba(95, 199, 255, 0.25);
+      backdrop-filter: blur(4px);
+      text-shadow: 0 0 8px rgba(73, 244, 255, 0.45);
+      white-space: nowrap;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, rgba(4, 6, 18, 0.72), rgba(4, 6, 18, 0.86));
+      padding: 20px;
+      text-align: center;
+      z-index: 2;
+    }
+
+    .card {
+      width: min(94vw, 620px);
+      background: rgba(7, 12, 28, 0.9);
+      border-radius: 16px;
+      padding: 22px 20px;
+      border: 1px solid rgba(95, 199, 255, 0.3);
+      box-shadow: 0 14px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 4vw, 44px);
+      letter-spacing: 0.04em;
+    }
+
+    p {
+      margin: 8px 0;
+      line-height: 1.45;
+      opacity: 0.95;
+      font-size: clamp(14px, 1.8vw, 18px);
+    }
+
+    .btn {
+      margin-top: 16px;
+      border: 0;
+      border-radius: 999px;
+      padding: 11px 22px;
+      background: linear-gradient(90deg, var(--glow), #58ffc8);
+      color: #041020;
+      font-weight: 800;
+      font-size: 16px;
+      cursor: pointer;
+      box-shadow: 0 7px 26px rgba(73, 244, 255, 0.36);
+    }
+
+    .hint { opacity: 0.8; font-size: clamp(12px, 1.5vw, 14px); }
+
+    .mobile-controls {
+      position: fixed;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(95vw, 520px);
+      display: none;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .mobile-controls button {
+      pointer-events: auto;
+      width: 30%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 1px solid rgba(95, 199, 255, 0.4);
+      background: rgba(8, 16, 37, 0.72);
+      color: var(--text);
+      font-size: clamp(18px, 5vw, 30px);
+      font-weight: 800;
+      box-shadow: inset 0 0 20px rgba(73, 244, 255, 0.14);
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      .mobile-controls { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div id="score">Score: 0</div>
+    <div id="phase">Phase: Calm</div>
+    <div id="health">Hull: 100%</div>
+  </div>
+
+  <div class="wrap">
+    <canvas id="game"></canvas>
+  </div>
+
+  <div id="overlay" class="overlay">
+    <div class="card">
+      <h1>Pulse Rift</h1>
+      <p>Survive a living storm: enemies evolve, hazards change, and each minute rewrites the rules.</p>
+      <p><strong>Desktop:</strong> Move with WASD/Arrows, aim with mouse, auto-fire.<br>
+         <strong>Mobile:</strong> Drag anywhere to move, tap to dash, use buttons to steer/fire.</p>
+      <p class="hint">Dynamic difficulty scales with your performance—play aggressive for higher score multipliers.</p>
+      <button id="start" class="btn">Start Run</button>
+    </div>
+  </div>
+
+  <div class="mobile-controls" aria-label="mobile controls">
+    <button data-dir="left">◀</button>
+    <button data-action="fire">✦</button>
+    <button data-dir="right">▶</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const healthEl = document.getElementById('health');
+    const phaseEl = document.getElementById('phase');
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('start');
+
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    const state = {
+      running: false,
+      t: 0,
+      score: 0,
+      health: 100,
+      phase: 'Calm',
+      danger: 0,
+      multiplier: 1,
+      lastShot: 0,
+      enemies: [],
+      bullets: [],
+      particles: [],
+      hazards: [],
+      stars: [],
+      key: new Set(),
+      pointer: {x: 0, y: 0, active: false},
+      touchMove: null,
+      mobileMove: 0,
+      fireBoost: false,
+      waveClock: 0,
+      bounds: {w: 0, h: 0},
+      player: {x: 0, y: 0, vx: 0, vy: 0, speed: 380, radius: 14, dash: 0}
+    };
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * DPR);
+      canvas.height = Math.round(rect.height * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      state.bounds.w = rect.width;
+      state.bounds.h = rect.height;
+      if (!state.player.x) {
+        state.player.x = rect.width * 0.5;
+        state.player.y = rect.height * 0.8;
+      }
+    }
+
+    function rand(min, max) { return min + Math.random() * (max - min); }
+
+    function spawnEnemy() {
+      const w = state.bounds.w;
+      const types = [
+        {speed: rand(60, 120), hp: 1, r: 10, color: '#ff5f7d', drift: 20},
+        {speed: rand(80, 150), hp: 2, r: 13, color: '#ffc56f', drift: 50},
+        {speed: rand(45, 90), hp: 4, r: 18, color: '#8d9cff', drift: 80}
+      ];
+      const tier = Math.min(2, Math.floor(state.danger / 28) + (Math.random() > 0.75 ? 1 : 0));
+      const type = types[Math.max(0, Math.min(2, tier))];
+      state.enemies.push({
+        x: rand(24, w - 24),
+        y: -30,
+        vx: rand(-type.drift, type.drift),
+        vy: type.speed + state.danger * 1.4,
+        hp: type.hp,
+        r: type.r,
+        color: type.color,
+        wobble: rand(0, Math.PI * 2)
+      });
+    }
+
+    function spawnHazard() {
+      const w = state.bounds.w, h = state.bounds.h;
+      const horizontal = Math.random() > 0.5;
+      if (horizontal) {
+        const y = rand(h * 0.2, h * 0.7);
+        state.hazards.push({x: -120, y, w: 120, h: 18, vx: 180 + state.danger * 3, vy: 0, life: 3.1, color: '#6a5fff'});
+      } else {
+        const x = rand(80, w - 80);
+        state.hazards.push({x, y: -140, w: 16, h: 140, vx: 0, vy: 120 + state.danger * 2.6, life: 3.4, color: '#2cf0d2'});
+      }
+    }
+
+    function initStars() {
+      state.stars.length = 0;
+      for (let i = 0; i < 120; i++) {
+        state.stars.push({x: rand(0, state.bounds.w), y: rand(0, state.bounds.h), s: rand(0.8, 2.5), v: rand(14, 70)});
+      }
+    }
+
+    function fire() {
+      const now = state.t;
+      const rate = state.fireBoost ? 0.08 : 0.13;
+      if (now - state.lastShot < rate) return;
+      state.lastShot = now;
+      const p = state.player;
+      const ang = Math.atan2(state.pointer.y - p.y, state.pointer.x - p.x || -1);
+      const spread = state.danger > 45 ? 0.12 : 0.04;
+      for (let i = -1; i <= 1; i++) {
+        if (i !== 0 && state.danger < 35) continue;
+        const a = ang + i * spread;
+        state.bullets.push({x: p.x, y: p.y - 10, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.1, r: 4});
+      }
+    }
+
+    function update(dt) {
+      const p = state.player;
+      state.t += dt;
+      state.waveClock += dt;
+      state.danger += dt * (0.6 + Math.min(1.8, state.score / 850));
+
+      if (state.danger < 20) state.phase = 'Calm';
+      else if (state.danger < 45) state.phase = 'Fracture';
+      else if (state.danger < 75) state.phase = 'Chaos';
+      else state.phase = 'Overdrive';
+
+      const ax = (state.key.has('ArrowLeft') || state.key.has('a') ? -1 : 0)
+               + (state.key.has('ArrowRight') || state.key.has('d') ? 1 : 0)
+               + state.mobileMove;
+      const ay = (state.key.has('ArrowUp') || state.key.has('w') ? -1 : 0)
+               + (state.key.has('ArrowDown') || state.key.has('s') ? 1 : 0);
+
+      const pointerDx = state.pointer.x - p.x;
+      const pointerDy = state.pointer.y - p.y;
+      if (state.pointer.active) {
+        p.vx += Math.max(-1, Math.min(1, pointerDx / 110)) * p.speed * 0.9 * dt;
+        p.vy += Math.max(-1, Math.min(1, pointerDy / 110)) * p.speed * 0.7 * dt;
+      }
+
+      p.vx += ax * p.speed * dt;
+      p.vy += ay * p.speed * dt;
+
+      const drag = 0.88;
+      p.vx *= drag;
+      p.vy *= drag;
+
+      if (p.dash > 0) p.dash -= dt;
+      p.x += p.vx * dt * (p.dash > 0 ? 1.65 : 1);
+      p.y += p.vy * dt * (p.dash > 0 ? 1.65 : 1);
+
+      p.x = Math.max(p.radius, Math.min(state.bounds.w - p.radius, p.x));
+      p.y = Math.max(p.radius, Math.min(state.bounds.h - p.radius, p.y));
+
+      if (state.pointer.active || state.key.has(' ') || state.fireBoost) fire();
+
+      const spawnRate = Math.max(0.18, 0.75 - state.danger * 0.006);
+      if (state.waveClock > spawnRate) {
+        state.waveClock = 0;
+        spawnEnemy();
+        if (Math.random() < 0.2 + state.danger * 0.004) spawnEnemy();
+      }
+      if (Math.random() < 0.005 + state.danger * 0.00035) spawnHazard();
+
+      for (const s of state.stars) {
+        s.y += s.v * dt * (1 + state.danger * 0.006);
+        if (s.y > state.bounds.h + 3) {
+          s.y = -3;
+          s.x = rand(0, state.bounds.w);
+        }
+      }
+
+      for (const b of state.bullets) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+      }
+      state.bullets = state.bullets.filter(b => b.life > 0 && b.x > -20 && b.x < state.bounds.w + 20 && b.y > -20 && b.y < state.bounds.h + 20);
+
+      for (const e of state.enemies) {
+        e.wobble += dt * 4;
+        e.x += (e.vx + Math.sin(e.wobble) * 18) * dt;
+        e.y += e.vy * dt;
+      }
+
+      for (const h of state.hazards) {
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        h.life -= dt;
+      }
+      state.hazards = state.hazards.filter(h => h.life > 0 && h.x < state.bounds.w + 200 && h.y < state.bounds.h + 200);
+
+      for (const b of state.bullets) {
+        for (const e of state.enemies) {
+          const dx = b.x - e.x, dy = b.y - e.y;
+          if (dx * dx + dy * dy < (b.r + e.r) ** 2) {
+            e.hp -= 1;
+            b.life = 0;
+            state.particles.push({x: e.x, y: e.y, life: 0.3, size: rand(3, 7), color: e.color});
+            if (e.hp <= 0) {
+              state.score += Math.round(12 * (1 + state.danger * 0.03));
+              state.multiplier = Math.min(5, state.multiplier + 0.05);
+              for (let i = 0; i < 9; i++) {
+                state.particles.push({x: e.x, y: e.y, life: rand(0.2, 0.65), vx: rand(-120, 120), vy: rand(-120, 120), size: rand(2, 5), color: '#90f8ff'});
+              }
+            }
+          }
+        }
+      }
+      state.enemies = state.enemies.filter(e => e.hp > 0 && e.y < state.bounds.h + 40);
+
+      function hitCircleRect(cx, cy, r, rx, ry, rw, rh) {
+        const nx = Math.max(rx, Math.min(cx, rx + rw));
+        const ny = Math.max(ry, Math.min(cy, ry + rh));
+        const dx = cx - nx, dy = cy - ny;
+        return dx * dx + dy * dy < r * r;
+      }
+
+      for (const e of state.enemies) {
+        const dx = p.x - e.x, dy = p.y - e.y;
+        if (dx * dx + dy * dy < (p.radius + e.r) ** 2) {
+          state.health -= 16;
+          e.hp = 0;
+          state.multiplier = Math.max(1, state.multiplier - 0.6);
+          p.dash = 0.08;
+        }
+      }
+
+      for (const h of state.hazards) {
+        if (hitCircleRect(p.x, p.y, p.radius, h.x, h.y, h.w, h.h)) {
+          state.health -= 22 * dt * 5;
+          state.multiplier = Math.max(1, state.multiplier - dt * 0.9);
+        }
+      }
+
+      for (const pfx of state.particles) {
+        pfx.x += (pfx.vx || 0) * dt;
+        pfx.y += (pfx.vy || 0) * dt;
+        pfx.life -= dt;
+      }
+      state.particles = state.particles.filter(p => p.life > 0);
+
+      state.score += dt * 10 * state.multiplier;
+      state.multiplier = Math.max(1, state.multiplier - dt * 0.03);
+      state.health = Math.min(100, state.health + dt * 1.2);
+
+      if (state.health <= 0) endGame();
+
+      scoreEl.textContent = `Score: ${Math.floor(state.score)}`;
+      phaseEl.textContent = `Phase: ${state.phase} ×${state.multiplier.toFixed(1)}`;
+      healthEl.textContent = `Hull: ${Math.max(0, Math.floor(state.health))}%`;
+    }
+
+    function render() {
+      const w = state.bounds.w, h = state.bounds.h;
+      const grd = ctx.createLinearGradient(0, 0, 0, h);
+      const glow = Math.min(1, state.danger / 95);
+      grd.addColorStop(0, `rgba(${10 + glow * 25}, ${18 + glow * 10}, ${45 + glow * 12}, 1)`);
+      grd.addColorStop(1, `rgba(${8 + glow * 16}, ${12}, ${28 + glow * 8}, 1)`);
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, w, h);
+
+      for (const s of state.stars) {
+        ctx.fillStyle = `rgba(170,220,255,${0.3 + s.s * 0.2})`;
+        ctx.fillRect(s.x, s.y, s.s, s.s);
+      }
+
+      for (const hzd of state.hazards) {
+        ctx.fillStyle = hzd.color;
+        ctx.globalAlpha = 0.22 + Math.sin(state.t * 12) * 0.08;
+        ctx.fillRect(hzd.x, hzd.y, hzd.w, hzd.h);
+        ctx.globalAlpha = 1;
+      }
+
+      for (const b of state.bullets) {
+        ctx.fillStyle = '#66f4ff';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const e of state.enemies) {
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.arc(e.x - e.r * 0.3, e.y - e.r * 0.3, e.r * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const p of state.particles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life * 1.8);
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+        ctx.globalAlpha = 1;
+      }
+
+      const pl = state.player;
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      const ang = Math.atan2(state.pointer.y - pl.y, state.pointer.x - pl.x || -1);
+      ctx.rotate(ang + Math.PI / 2);
+      ctx.fillStyle = '#7ff9ff';
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(12, 14);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-12, 14);
+      ctx.closePath();
+      ctx.fill();
+      if (pl.dash > 0) {
+        ctx.fillStyle = 'rgba(140,255,120,0.55)';
+        ctx.fillRect(-3, 14, 6, 18);
+      }
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      if (state.running) update(dt);
+      render();
+      requestAnimationFrame(frame);
+    }
+
+    function startGame() {
+      state.running = true;
+      state.t = 0;
+      state.score = 0;
+      state.health = 100;
+      state.danger = 0;
+      state.multiplier = 1;
+      state.waveClock = 0;
+      state.enemies = [];
+      state.hazards = [];
+      state.bullets = [];
+      state.particles = [];
+      state.player.x = state.bounds.w * 0.5;
+      state.player.y = state.bounds.h * 0.82;
+      overlay.style.display = 'none';
+      initStars();
+    }
+
+    function endGame() {
+      state.running = false;
+      overlay.style.display = 'grid';
+      overlay.querySelector('h1').textContent = 'Run Lost';
+      overlay.querySelector('p').innerHTML = `Final score: <strong>${Math.floor(state.score)}</strong>. The Rift adapted faster this time.`;
+      startBtn.textContent = 'Retry';
+    }
+
+    startBtn.addEventListener('click', () => {
+      overlay.querySelector('h1').textContent = 'Pulse Rift';
+      overlay.querySelector('p').innerHTML = 'Survive a living storm: enemies evolve, hazards change, and each minute rewrites the rules.';
+      startBtn.textContent = 'Start Run';
+      startGame();
+    });
+
+    window.addEventListener('keydown', e => {
+      state.key.add(e.key);
+      if (e.key === 'Shift') state.player.dash = 0.14;
+      if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
+    }, {passive: false});
+    window.addEventListener('keyup', e => state.key.delete(e.key));
+
+    function updatePointer(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      state.pointer.x = clientX - r.left;
+      state.pointer.y = clientY - r.top;
+    }
+
+    canvas.addEventListener('mousemove', e => updatePointer(e.clientX, e.clientY));
+    canvas.addEventListener('mousedown', e => {
+      state.pointer.active = true;
+      updatePointer(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => state.pointer.active = false);
+
+    canvas.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0];
+      updatePointer(t.clientX, t.clientY);
+      state.pointer.active = true;
+      state.touchMove = {x: t.clientX, y: t.clientY};
+      state.player.dash = 0.16;
+    }, {passive: true});
+
+    canvas.addEventListener('touchmove', e => {
+      const t = e.changedTouches[0];
+      updatePointer(t.clientX, t.clientY);
+      state.pointer.active = true;
+    }, {passive: true});
+
+    canvas.addEventListener('touchend', () => state.pointer.active = false, {passive: true});
+
+    document.querySelectorAll('.mobile-controls button').forEach(btn => {
+      const dir = btn.dataset.dir;
+      const action = btn.dataset.action;
+      const on = () => {
+        if (dir === 'left') state.mobileMove = -1;
+        if (dir === 'right') state.mobileMove = 1;
+        if (action === 'fire') state.fireBoost = true;
+      };
+      const off = () => {
+        if (dir) state.mobileMove = 0;
+        if (action === 'fire') state.fireBoost = false;
+      };
+      btn.addEventListener('touchstart', on, {passive: true});
+      btn.addEventListener('touchend', off, {passive: true});
+      btn.addEventListener('mousedown', on);
+      btn.addEventListener('mouseup', off);
+      btn.addEventListener('mouseleave', off);
+    });
+
+    window.addEventListener('resize', () => {
+      resize();
+      initStars();
+    });
+
+    resize();
+    initStars();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
